@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Home | Cool Design</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Arial', sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #ff5f6d, #ffc3a0);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+        }
+
+        .home-container {
+            background: rgba(0, 0, 0, 0.4);
+            padding: 3rem;
+            border-radius: 25px;
+            box-shadow: 0 15px 30px rgba(0, 0, 0, 0.5);
+            width: 100%;
+            max-width: 400px;
+            text-align: center;
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .home-container h2 {
+            font-size: 2.2rem;
+            margin-bottom: 1.5rem;
+            color: #ff5f6d;
+            background: linear-gradient(45deg, #ff5f6d, #ffc3a0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .home-container p {
+            margin-bottom: 2rem;
+            font-size: 1.1rem;
+        }
+
+        .link-btn {
+            display: inline-block;
+            padding: 0.9rem 2rem;
+            background: linear-gradient(45deg, #ff5f6d, #ffc3a0);
+            color: white;
+            border-radius: 12px;
+            text-decoration: none;
+            font-size: 1.1rem;
+            transition: transform 0.3s ease;
+        }
+
+        .link-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+        }
+    </style>
+</head>
+<body>
+    <div class="home-container">
+        <h2>Login Successful</h2>
+        <p>Welcome back! You are now logged in.</p>
+        <a class="link-btn" href="/login">Back to Login</a>
+    </div>
+</body>
+</html>

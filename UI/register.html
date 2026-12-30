@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register | Ultimate Modern Design</title>
+    <style>
+        /* Global styles: reset every element for consistency */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', sans-serif; /* global font */
+        }
+
+        /* Page background: gradient, form centered */
+        body {
+            background: linear-gradient(135deg, #ff4e50, #f9d423); /* gradient background */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff; /* white text */
+            overflow: hidden; /* disable page scrolling */
+            animation: gradientMove 5s ease infinite; /* background gradient animation */
+        }
+
+        /* Background gradient animation */
+        @keyframes gradientMove {
+            0% {
+                background: linear-gradient(135deg, #ff4e50, #f9d423); /* initial colors */
+            }
+            50% {
+                background: linear-gradient(135deg, #a1c4fd, #c2e9fb); /* midpoint colors */
+            }
+            100% {
+                background: linear-gradient(135deg, #ff4e50, #f9d423); /* back to the start */
+            }
+        }
+
+        /* Register form container */
+        .register-container {
+            background: rgba(255, 255, 255, 0.2); /* translucent background */
+            padding: 2.5rem;
+            border-radius: 20px; /* rounded corners */
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4); /* drop shadow */
+            width: 100%;
+            max-width: 400px; /* width cap */
+            text-align: center;
+            backdrop-filter: blur(15px); /* background blur */
+            border: 1px solid rgba(255, 255, 255, 0.3); /* border color */
+            position: relative;
+            animation: float 3s ease-in-out infinite; /* floating animation */
+        }
+
+        /* Floating animation: the form drifts slightly up and down */
+        @keyframes float {
+            0% {
+                transform: translateY(0);
+            }
+            50% {
+                transform: translateY(-15px);
+            }
+            100% {
+                transform: translateY(0);
+            }
+        }
+
+        /* Title: gradient text */
+        .register-container h2 {
+            margin-bottom: 2rem;
+            font-size: 2.5rem;
+            color: #ff4e50;
+            background: linear-gradient(45deg, #ff4e50, #f9d423); /* gradient background */
+            -webkit-background-clip: text; /* clip the background to the text */
+            -webkit-text-fill-color: transparent; /* transparent text fill */
+            animation: textGlow 1.5s ease-in-out infinite alternate; /* glow effect */
+        }
+
+        /* Glow animation */
+        @keyframes textGlow {
+            0% {
+                text-shadow: 0 0 10px #ff4e50, 0 0 20px #ff4e50, 0 0 30px #f9d423;
+            }
+            100% {
+                text-shadow: 0 0 20px #ff4e50, 0 0 40px #ff4e50, 0 0 60px #f9d423;
+            }
+        }
+
+        /* Input group */
+        .form-group {
+            margin-bottom: 1.5rem;
+            text-align: left;
+            position: relative;
+        }
+
+        /* Input label */
+        .form-group label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-weight: bold;
+            color: #fff; /* label color */
+        }
+
+        /* Input field */
+        .form-group input {
+            width: 100%; /* fill the container */
+            padding: 1rem;
+            border: 2px solid #ff4e50; /* input border color */
+            border-radius: 12px; /* rounded corners */
+            font-size: 1.2rem;
+            color: #333; /* input text color */
+            background: rgba(255, 255, 255, 0.3); /* background */
+            transition: all 0.3s ease-in-out; /* smooth transition */
+        }
+
+        /* Input field on focus */
+        .form-group input:focus {
+            border-color: #f9d423; /* focus border color */
+            background: rgba(255, 255, 255, 0.6); /* focus background */
+            box-shadow: 0 0 10px #f9d423; /* focus shadow */
+            outline: none; /* remove the default outline */
+        }
+
+        /* Submit button */
+        .submit-btn {
+            width: 100%;
+            padding: 1rem;
+            background: linear-gradient(45deg, #ff4e50, #f9d423); /* gradient background */
+            color: white;
+            border: none;
+            border-radius: 12px; /* rounded button */
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer; /* pointer cursor */
+            transition: all 0.4s ease; /* smooth transition */
+            position: relative;
+            overflow: hidden; /* prevent overflow */
+        }
+
+        /* Button click effect */
+        .submit-btn::after {
+            content: ''; /* create the pseudo-element */
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 300%; /* scale-up effect */
+            height: 300%;
+            background: white;
+            transition: all 0.4s ease; /* smooth transition */
+            border-radius: 50%;
+            transform: translate(-50%, -50%); /* center it */
+            opacity: 0;
+        }
+
+        /* Button on hover */
+        .submit-btn:hover {
+            transform: scale(1.1); /* scale up the button */
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3); /* drop shadow */
+        }
+
+        /* Pseudo-element on hover */
+        .submit-btn:hover::after {
+            width: 0;
+            height: 0;
+            opacity: 1;
+        }
+
+        /* Responsive design for small screens */
+        @media (max-width: 480px) {
+            .register-container {
+                padding: 1.5rem; /* adjust padding */
+            }
+
+            .register-container h2 {
+                font-size: 1.8rem; /* reduce font size */
+            }
+        }
+
+    </style>
+</head>
+<body>
+    <!-- Register form container -->
+    <div class="register-container">
+        <h2>Register Now</h2>
+        <form action="/register" method="post">
+            <!-- Username input -->
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" placeholder="Enter your username" required>
+            </div>
+            <!-- Password input -->
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" placeholder="Enter your password" required>
+            </div>
+            <!-- Register button -->
+            <button type="submit" class="submit-btn">Register</button>
+        </form>
+    </div>
+</body>
+</html>

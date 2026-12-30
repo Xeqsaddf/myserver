@@ -1,0 +1,22 @@
+# Build outputs
+build/
+CMakeFiles/
+CMakeCache.txt
+compile_commands.json
+myserver
+
+# Runtime artifacts
+*.log
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Editor and tool caches
+.cache/
+.vscode/
+.DS_Store
+
+# docs
+docs/
+CLAUDE.md
