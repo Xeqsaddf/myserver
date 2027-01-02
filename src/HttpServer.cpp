@@ -1,18 +1,18 @@
 #include "HttpServer.h"
 
-#include <sys/socket.h>   // 套接字接口
-#include <sys/epoll.h>    // epoll 接口
-#include <fcntl.h>        // 文件描述符标志
-#include <netinet/in.h>   // 地址结构体和字节序
-#include <poll.h>         // poll 等待可写
-#include <unistd.h>       // 系统调用
-#include <cerrno>         // errno 和错误码
+#include <sys/socket.h>   // socket API
+#include <sys/epoll.h>    // epoll API
+#include <fcntl.h>        // file descriptor flags
+#include <netinet/in.h>   // address structures and byte order
+#include <poll.h>         // poll for writability
+#include <unistd.h>       // system calls
+#include <cerrno>         // errno and error codes
 #include <chrono>         // steady_clock
 #include <csignal>        // SIGINT, SIGTERM, sig_atomic_t
 #include <cstdio>         // perror
 #include <cstdlib>        // exit
 #include <cstring>
-#include <exception>      // 异常基类
+#include <exception>      // exception base class
 #include <string_view>
 #include <vector>
 
@@ -20,32 +20,32 @@
 #include "ThreadPool.h"
 
 namespace {
-    // 单个请求允许的最大字节数，超过后回 413 并关闭连接
+    // max request size; larger requests get 413 and the connection is closed
     constexpr size_t kMaxRequestBytes = 1024 * 1024;
 
-    // send 返回 EAGAIN 时的最长等待时间，超时后关闭连接
+    // max wait when send returns EAGAIN; on timeout the connection is closed
     constexpr int kSendTimeoutMs = 2000;
 
-    // epoll_wait 的超时时间，用来定期清理空闲连接
+    // epoll_wait timeout, used to periodically clean up idle connections
     constexpr int kEpollTimeoutMs = 1000;
 
-    // 连接空闲超过这个时间后关闭
+    // close a connection after it has been idle this long
     constexpr auto kIdleTimeout = std::chrono::seconds(10);
 
-    // 清理空闲连接的检查间隔
+    // interval between idle connection cleanup scans
     constexpr auto kCleanupInterval = std::chrono::seconds(1);
 
-    // 线程池等待队列上限，队列满时 enqueue 抛异常，由事件循环关闭该连接
+    // thread pool queue limit; when full enqueue throws and the event loop closes the connection
     constexpr size_t kThreadPoolQueueSize = 1024;
 
-    // 收到 SIGINT/SIGTERM 时只设置这个标志，由主循环退出并完成清理
+    // SIGINT/SIGTERM only sets this flag; the main loop exits and cleans up
     volatile std::sig_atomic_t g_stop_requested = 0;
 
     void handleStopSignal(int) {
         g_stop_requested = 1;
     }
 
-    // 异常兜底使用的固定 500 响应，避免在 catch 里分配内存
+    // fixed 500 response for the catch path, avoiding allocation inside catch
     constexpr char kInternalErrorResponse[] =
         "HTTP/1.1 500 Internal Server Error\r\n"
         "Content-Length: 21\r\n"
@@ -53,16 +53,16 @@ namespace {
         "\r\n"
         "Internal Server Error";
 
-    // 连接空闲超时时发送的固定 408 响应
+    // fixed 408 response sent on idle timeout
     constexpr char kTimeoutResponse[] =
         "HTTP/1.1 408 Request Timeout\r\n"
         "Content-Length: 0\r\n"
         "Connection: close\r\n"
         "\r\n";
 
-    // 把整个缓冲区发送出去
-    // 非阻塞 socket 上 send 可能部分写或返回 EAGAIN
-    // EAGAIN 时用 poll 等待可写，超时返回 false，由调用方关闭连接
+    // send the whole buffer
+    // on a non-blocking socket send may write partially or return EAGAIN
+    // on EAGAIN wait for writability with poll; returns false on timeout and the caller closes the connection
     bool sendAll(int fd, std::string_view data) {
         size_t sent = 0;
         while (sent < data.size()) {
@@ -152,17 +152,15 @@ void HttpServer::runEventLoop() {
             std::shared_ptr<Connection> conn;
             {
                 std::lock_guard<std::mutex> lock(conn_mutex_);
-
-                // 找到 fd 对应的连接状态
                 auto it = connections_.find(events[n].data.fd);
                 if (it == connections_.end()) continue;
-                conn = it->second; // 拷贝连接状态 
+                conn = it->second;
 
-                // 检查 in_flight 标志
+                // check the in_flight flag
                 if (conn->in_flight) continue;  
                 conn->in_flight = true;
 
-                // 记录最新处理时间
+                // record the latest activity time
                 conn->last_active = std::chrono::steady_clock::now();
             }
 
@@ -180,8 +178,8 @@ void HttpServer::runEventLoop() {
             }
         }
 
-        // 按固定间隔清理，避免持续有事件时 nfds 一直不为 0、空闲连接永不过期
-        // 放在事件处理之后，避免当前 events 中刚有数据的连接被误判超时
+        // clean up at fixed intervals so idle connections still expire while events keep arriving
+        // run after event handling so connections with fresh data in this batch are not timed out
         const auto now = std::chrono::steady_clock::now();
         if (now - last_cleanup >= kCleanupInterval) {
             closeTimedOutConnections();
@@ -189,7 +187,7 @@ void HttpServer::runEventLoop() {
         }
     }
 
-    // 先等待工作线程退出，再关闭它们可能还在使用的连接和监听 fd
+    // join worker threads first, then close connections and listening fds they may still use
     pool.reset();
     closeAllConnections();
     if (idle_fd_ >= 0) {
@@ -207,45 +205,45 @@ void HttpServer::runEventLoop() {
 }
 
 void HttpServer::createListeningSocket() {
-    // 创建 server_fd
+    // create server_fd
     server_fd_ = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd_ == -1) {
         perror("socket");
         exit(EXIT_FAILURE);
     }
 
-    // 设置服务器地址
+    // set the server address
     struct sockaddr_in address = {};
     address.sin_family = AF_INET;
     address.sin_addr.s_addr = INADDR_ANY;
     address.sin_port = htons(port_);
 
-    // 允许端口重用，即使旧连接处于 TIME_WAIT 状态
+    // allow port reuse even when old connections are in TIME_WAIT
     int opt = 1;
     if (setsockopt(server_fd_, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) == -1) {
         perror("setsockopt(SO_REUSEADDR)");
         exit(EXIT_FAILURE);
     }
 
-    // 绑定 server_fd 和服务器地址
+    // bind server_fd to the server address
     if (bind(server_fd_, (struct sockaddr*)&address, sizeof(address)) == -1) {
         perror("bind");
         exit(EXIT_FAILURE);
     }
 
-    // 开始监听连接
+    // start listening for connections
     if (listen(server_fd_, SOMAXCONN) == -1) {
         perror("listen");
         exit(EXIT_FAILURE);
     }
 
-    // 监听 fd 也必须非阻塞，ET 模式下 accept 要循环到 EAGAIN
+    // the listening fd must be non-blocking; in ET mode accept runs until EAGAIN
     if (!setSocketNonBlocking(server_fd_)) {
         perror("setSocketNonBlocking(server_fd_)");
         exit(EXIT_FAILURE);
     }
 
-    // 预留一个 fd，accept 遇到 EMFILE/ENFILE 时释放它处理排队连接
+    // reserve an fd so accept can free it and handle queued connections on EMFILE/ENFILE
     idle_fd_ = open("/dev/null", O_RDONLY | O_CLOEXEC);
     if (idle_fd_ == -1) {
         LOG_ERROR("Failed to reserve idle fd: %s", std::strerror(errno));
@@ -253,19 +251,19 @@ void HttpServer::createListeningSocket() {
 }
 
 void HttpServer::createEpollInstance() {
-    // 创建 epoll 实例
+    // create the epoll instance
     epollfd_ = epoll_create1(0);
     if (epollfd_ == -1) {
         perror("epoll_create1");
         exit(EXIT_FAILURE);
     }
 
-    // 监听 fd 关注可读事件，使用边缘触发
+    // watch the listening fd for readability with edge-triggered mode
     struct epoll_event event = {};
     event.events = EPOLLIN | EPOLLET;
     event.data.fd = server_fd_;
 
-    // 将 server_fd 注册到 epoll 实例中
+    // register server_fd with the epoll instance
     if (epoll_ctl(epollfd_, EPOLL_CTL_ADD, server_fd_, &event) == -1) {
         perror("epoll_ctl(EPOLL_CTL_ADD)");
         exit(EXIT_FAILURE);
@@ -281,15 +279,15 @@ void HttpServer::acceptPendingConnections() {
         const int client_sock = accept(
             server_fd_, (struct sockaddr*)&client_addr, &client_addrlen);
         if (client_sock == -1) {
-            // 信号打断或连接在 accept 前中止，重试
+            // interrupted by a signal or aborted before accept, retry
             if (errno == EINTR || errno == ECONNABORTED) {
                 continue;
             }
-            // 连接队列已空，循环正常退出
+            // accept queue is empty, exit the loop
             if (errno == EAGAIN || errno == EWOULDBLOCK) {
                 break;
             }
-            // fd 用尽：释放预留 fd，接纳并关闭一个排队连接，恢复预留
+            // out of fds: free the reserved fd, accept and close one queued connection, then restore the reserve
             if (errno == EMFILE || errno == ENFILE) {
                 const int err = errno;
                 LOG_ERROR("accept hit fd limit, errno %d", err);
@@ -302,14 +300,14 @@ void HttpServer::acceptPendingConnections() {
             break;
         }
 
-        // 客户端 fd 必须非阻塞，工作线程的读循环要读到 EAGAIN
+        // client fd must be non-blocking so the worker's read loop reaches EAGAIN
         if (!setSocketNonBlocking(client_sock)) {
             close(client_sock);
             continue;
         }
 
-        // 客户端 fd 使用边缘触发和 EPOLLONESHOT
-        // EPOLLONESHOT 让 fd 在一次事件后失能，处理完由工作线程重新挂回
+        // client fd uses edge-triggered mode and EPOLLONESHOT
+        // EPOLLONESHOT disables the fd after one event; the worker re-arms it when done
         struct epoll_event event = {};
         event.events = EPOLLIN | EPOLLET | EPOLLONESHOT;
         event.data.fd = client_sock;
@@ -319,7 +317,7 @@ void HttpServer::acceptPendingConnections() {
             continue;
         }
 
-        // 注册成功后创建连接状态，交给事件循环管理
+        // after registration succeeds, create the connection state for the event loop
         try {
             auto conn = std::make_shared<Connection>();
             conn->fd = client_sock;
@@ -369,7 +367,7 @@ void HttpServer::handleConnectionTask(std::shared_ptr<Connection> conn) {
 }
 
 void HttpServer::processHttpRequest(std::shared_ptr<Connection> conn) {
-    // 第一次可读时才从池中取请求对象，之后一直留在连接里
+    // acquire the request from the pool on first read and keep it on the connection
     if (!conn->request) {
         conn->request = request_pool_.acquireObject();
     }
@@ -379,11 +377,11 @@ void HttpServer::processHttpRequest(std::shared_ptr<Connection> conn) {
     ssize_t bytes_read = 0;
     bool too_large = false;
 
-    // ET 模式必须循环读到 EAGAIN
+    // ET mode must read until EAGAIN
     while (true) {
         bytes_read = read(fd, chunk, sizeof(chunk));
         if (bytes_read > 0) {
-            // 按长度追加，请求体中的 \0 不会被截断
+            // append by length so \0 in the body is not truncated
             conn->buffer.append(chunk, static_cast<size_t>(bytes_read));
             if (conn->buffer.size() > kMaxRequestBytes) {
                 too_large = true;
@@ -421,12 +419,12 @@ void HttpServer::processHttpRequest(std::shared_ptr<Connection> conn) {
         }
 
         case HttpRequest::ParseResult::kIncomplete: {
-            // 对端关闭，剩下的字节凑不齐完整请求
+            // peer closed and the remaining bytes cannot complete a request
             if (bytes_read == 0) {
                 closeConnection(conn);
                 return;
             }
-            // 保留缓冲区和请求对象，重新挂回 epoll 等下一批数据
+            // keep buffer and request, re-arm epoll and wait for more data
             std::lock_guard<std::mutex> lock(conn_mutex_);
             conn->last_active = std::chrono::steady_clock::now();
             conn->in_flight = false;
@@ -438,13 +436,13 @@ void HttpServer::processHttpRequest(std::shared_ptr<Connection> conn) {
             break;
     }
 
-    // 完整请求才借出响应对象
+    // acquire the response only for a complete request
     auto response = response_pool_.acquireObject();
     *response = router_.dispatchRequest(*conn->request);
     const std::string response_str = response->toString();
     sendAll(fd, response_str);
 
-    // 短连接，一请求一连接，响应发完就关闭
+    // short connection: one request per connection, close after sending the response
     closeConnection(conn);
 }
 
@@ -455,7 +453,7 @@ void HttpServer::rejectTooLarge(std::shared_ptr<Connection> conn) {
         HttpResponse::makeErrorResponse(413, "Request Entity Too Large").toString();
     sendAll(fd, too_large_resp);
 
-    // 先关闭写方向，再排空剩余数据，避免 close 时内核发送 RST
+    // shut down the write side and drain remaining data to avoid a kernel RST on close
     shutdown(fd, SHUT_WR);
     char discard[4096];
     while (true) {
@@ -508,7 +506,7 @@ void HttpServer::closeAllConnections() {
     }
 }
 
-// 关闭超时连接
+// close timed-out connections
 void HttpServer::closeTimedOutConnections() {
     std::vector<std::shared_ptr<Connection>> expired;
     const auto now = std::chrono::steady_clock::now();
@@ -526,12 +524,12 @@ void HttpServer::closeTimedOutConnections() {
         }
     }
 
-    // 锁外关闭，避免在主线程持有连接锁时做系统调用
+    // close outside the lock so the main thread does not make syscalls while holding the connection lock
     for (auto& conn : expired) {
         const int fd = conn->fd;
         if (fd < 0) continue;
     
-        // 尽力发送 408，非阻塞 socket 上发送失败也直接关闭
+        // best-effort 408; close anyway if the send fails on the non-blocking socket
         send(fd, kTimeoutResponse, sizeof(kTimeoutResponse) - 1, MSG_NOSIGNAL);
         close(fd);
         conn->fd = -1;
@@ -540,20 +538,20 @@ void HttpServer::closeTimedOutConnections() {
 
 void HttpServer::rearmEpollEvent(int fd) {
     struct epoll_event event = {};
-    event.events = EPOLLIN | EPOLLET | EPOLLONESHOT; // 事件触发后自动失效
+    event.events = EPOLLIN | EPOLLET | EPOLLONESHOT; // disables after one event
     event.data.fd = fd;
     epoll_ctl(epollfd_, EPOLL_CTL_MOD, fd, &event);
 }
 
 bool HttpServer::setSocketNonBlocking(int fd) {
-    // 读取标志位
+    // read current flags
     const int flags = fcntl(fd, F_GETFL, 0); 
     if (flags == -1) {
         LOG_ERROR("fcntl(F_GETFL) failed, fd %d", fd);
         return false;
     }
 
-    // 添加非阻塞标志位
+    // add the non-blocking flag
     if (fcntl(fd, F_SETFL, flags | O_NONBLOCK) == -1) {
         LOG_ERROR("fcntl(F_SETFL) failed, fd %d", fd);
         return false;

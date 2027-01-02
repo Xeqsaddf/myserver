@@ -8,13 +8,13 @@
 #include <string>
 
 int main(int argc, char* argv[]) {
-    // 忽略 SIGPIPE 信号，防止对端意外关闭向主进程发送信号
+    // ignore SIGPIPE so a peer closing early does not kill the process
     std::signal(SIGPIPE, SIG_IGN); 
 
     int port = 8080;
     if (argc > 1) {
         const std::string arg = argv[1];
-        try { // 检验端口号是否合法
+        try { // validate the port number
             std::size_t pos = 0;
             port = std::stoi(arg, &pos);
             if (pos != arg.size() || port < 1 || port > 65535) {

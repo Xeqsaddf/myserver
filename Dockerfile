@@ -1,6 +1,6 @@
 FROM ubuntu:24.04
 
-# 编译依赖
+# build dependencies
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         build-essential \
@@ -8,10 +8,10 @@ RUN apt-get update && \
         nginx && \
     rm -rf /var/lib/apt/lists/*
 
-# 工作目录
+# working directory
 WORKDIR /usr/src/myserver
 
-# 复制源码
+# copy source code
 COPY include/ ./include/
 COPY src/ ./src/
 

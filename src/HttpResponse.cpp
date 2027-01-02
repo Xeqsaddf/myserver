@@ -1,6 +1,6 @@
 #include "HttpResponse.h"
 
-#include <sstream>   // 字符串流
+#include <sstream>   // string stream
 
 HttpResponse::HttpResponse(int code) : status_code_(code) {}
 
@@ -26,19 +26,19 @@ HttpResponse HttpResponse::makeErrorResponse(int code, const std::string& messag
 std::string HttpResponse::toString() const {
     std::ostringstream oss;
 
-    // 状态行
+    // status line
     oss << "HTTP/1.1 " << status_code_ << " " << reasonPhrase() << "\r\n";
 
-    // 我来组成头部
+    // header fields
     for (const auto& header : headers_) {
-        // 跳过调用方设置的 Content-Length，避免和下面的实际长度冲突
+        // skip caller-set Content-Length so it does not conflict with the actual length below
         if (header.first == "Content-Length") continue;
         oss << header.first << ": " << header.second << "\r\n";
     }
 
-    oss << "Content-Length: " << body_.size() << "\r\n"; // 显式给出正文长度
-    oss << "Connection: close\r\n";                      // 一请求一连接
-    oss << "\r\n" << body_;                              // 空行分隔头部和正文
+    oss << "Content-Length: " << body_.size() << "\r\n"; // explicit body length
+    oss << "Connection: close\r\n";                      // one request per connection
+    oss << "\r\n" << body_;                              // blank line separates headers and body
     return oss.str();
 }
 

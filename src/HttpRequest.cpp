@@ -5,11 +5,11 @@
 #include <utility>
 
 namespace {
-    // 请求体允许的最大字节数
+    // maximum allowed request body size
     constexpr std::size_t kMaxBodyBytes = 1024 * 1024;
 
-    // 解码 application/x-www-form-urlencoded 的一个分量
-    // '+' 转成空格，%XX 转成对应字节，非法转义原样保留
+    // decode one component of application/x-www-form-urlencoded
+    // '+' becomes a space, %XX becomes the byte, invalid escapes are kept as-is
     std::string urlDecode(std::string_view input) {
         const auto hexValue = [](char c) -> int {
             if (c >= '0' && c <= '9') return c - '0';
@@ -97,21 +97,21 @@ HttpRequest::ParseResult HttpRequest::parse(const std::string& buffer) {
 }
 
 bool HttpRequest::nextLine(const std::string& buffer, std::string_view& line) {
-    // 从 parse_offset_ 位置开始找下一个 \n
+    // find the next \n starting at parse_offset_
     const std::size_t newline = buffer.find('\n', parse_offset_);
     if (newline == std::string::npos) {
         return false;
     }
 
-    // 去掉 \r
+    // strip trailing \r
     std::size_t end = newline;
     if (end > parse_offset_ && buffer[end - 1] == '\r') {
         --end;
     }
 
-    // 从 buffer[parse_offset_] 开始读 end - parse_offset_ 个字符
+    // take end - parse_offset_ characters starting at buffer[parse_offset_]
     line = std::string_view(buffer.data() + parse_offset_, end - parse_offset_);
-    parse_offset_ = newline + 1; // 更新 parse_offset 指向下一行的开始
+    parse_offset_ = newline + 1; // move parse_offset_ to the start of the next line
     return true;
 }
 
@@ -120,7 +120,7 @@ bool HttpRequest::parseRequestLine(std::string_view line) {
     std::size_t count = 0;
     std::size_t i = 0;
 
-    // 按空白切分，必须正好三段：方法、路径、版本
+    // split on whitespace; must be exactly three tokens: method, path, version
     while (i < line.size()) {
         while (i < line.size() && (line[i] == ' ' || line[i] == '\t')) {
             ++i;
@@ -161,7 +161,7 @@ bool HttpRequest::parseRequestLine(std::string_view line) {
 }
 
 bool HttpRequest::parseHeaderLine(std::string_view line) {
-    // 行首不允许空白
+    // leading whitespace is not allowed
     if (line.empty() || line.front() == ' ' || line.front() == '\t') {
         return false;
     }
@@ -170,7 +170,7 @@ bool HttpRequest::parseHeaderLine(std::string_view line) {
     if (colon == std::string_view::npos || colon == 0) {
         return false;
     }
-    // 冒号前不允许空白
+    // whitespace before the colon is not allowed
     if (line[colon - 1] == ' ' || line[colon - 1] == '\t') {
         return false;
     }
@@ -180,7 +180,7 @@ bool HttpRequest::parseHeaderLine(std::string_view line) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
 
-    // 去掉值前后的空白
+    // trim whitespace around the value
     std::size_t value_start = colon + 1;
     while (value_start < line.size() &&
            (line[value_start] == ' ' || line[value_start] == '\t')) {
@@ -194,7 +194,7 @@ bool HttpRequest::parseHeaderLine(std::string_view line) {
 
     std::string value(line.substr(value_start, value_end - value_start));
 
-    // 重复的 Content-Length 只在值不同时拒绝
+    // reject duplicate Content-Length only when the values differ
     if (key == "content-length") {
         auto existing = headers_.find(key);
         if (existing != headers_.end() && existing->second != value) {
@@ -207,7 +207,7 @@ bool HttpRequest::parseHeaderLine(std::string_view line) {
 }
 
 HttpRequest::ParseResult HttpRequest::parseBody(const std::string& buffer) {
-    // 不支持 Transfer-Encoding，存在时无法按 Content-Length 确定边界
+    // Transfer-Encoding is unsupported; it breaks Content-Length framing
     if (headers_.find("transfer-encoding") != headers_.end()) {
         return ParseResult::kError;
     }
@@ -215,7 +215,7 @@ HttpRequest::ParseResult HttpRequest::parseBody(const std::string& buffer) {
     if (!has_content_length_) {
         auto it = headers_.find("content-length");
         if (it == headers_.end()) {
-            // POST 必须有 Content-Length，其余方法按无 body 处理
+            // POST requires Content-Length; other methods are treated as having no body
             if (method_ == Method::kPost) {
                 return ParseResult::kError;
             }

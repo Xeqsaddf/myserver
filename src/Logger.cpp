@@ -13,14 +13,13 @@
 #include <utility>
 
 namespace {
-    // 队列里的一个日志条目
+    // one log entry in the queue
     struct Entry {
         LogLevel level;
         std::chrono::system_clock::time_point time;
         std::string message;
     };
 
-    // 把级别转成日志文本里的标签
     const char* levelName(LogLevel level) {
         switch (level) {
             case LogLevel::kInfo: return "INFO";
@@ -30,17 +29,17 @@ namespace {
         return "INFO";
     }
 
-    // 日志单例：调用线程入队，后台线程写文件
+    // logger singleton: callers enqueue, a background thread writes the file
     class LoggerImpl {
     public:
         static LoggerImpl& instance() {
-            static LoggerImpl impl; // 静态局部变量，只初始化一次
+            static LoggerImpl impl;
             return impl;
         }
 
-        // 生产者调用 log() 往缓冲区队列写入日志
+        // producers call log() to push entries into the queue
         void log(LogLevel level, const char* format, va_list args) {
-            // 计算格式化后的长度，再分配字符串，避免固定缓冲区截断
+            // measure formatted length first, then allocate the string to avoid truncation
             va_list copy;
             va_copy(copy, args);
             const int needed = std::vsnprintf(nullptr, 0, format, copy);
@@ -48,13 +47,13 @@ namespace {
 
             std::string message;
             if (needed > 0) {
-                // vsnprint 会写入 size-1 个字节 结尾补 \0   
+                // vsnprintf writes at most size-1 bytes and appends '\0'
                 message.resize(static_cast<std::size_t>(needed) + 1);
                 std::vsnprintf(message.data(), message.size(), format, args);
                 message.resize(static_cast<std::size_t>(needed));
             }
 
-            // 临界区只有入队，文件 IO 在后台线程
+            // only enqueue in the critical section; file IO runs on the background thread
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 queue_.push_back(Entry{
@@ -76,45 +75,45 @@ namespace {
         }
 
     private:
-        // 创建一个工作线程用于从缓冲区读取日志
+        // create a worker to get logs from queue
         LoggerImpl() { 
             worker_ = std::thread(&LoggerImpl::run, this);
         }
 
         void run() {
-            // 文件常开，进程内只打开一次
+            // keep the file open for the whole process
             std::ofstream file("server.log", std::ios::app);
             if (!file.is_open()) {
                 std::fprintf(stderr, "cannot open server.log\n");
             }
 
             while (true) {
-                // 从缓冲区取出一条日志
+                // pop one entry from the queue
                 Entry entry;
                 {
                     std::unique_lock<std::mutex> lock(mutex_);
                     cv_.wait(lock, [this] { return stop_ || !queue_.empty(); });
 
-                    // 停止时先把队列里的日志写完
+                    // drain remaining entries before exiting
                     if (stop_ && queue_.empty()) break;
 
                     entry = std::move(queue_.front());
                     queue_.pop_front();
                 }
 
-                // 时间格式化只在后台线程执行，std::localtime 不会并发调用
+                // time formatting runs only on the background thread, so localtime_r is not called concurrently
                 const std::time_t time = std::chrono::system_clock::to_time_t(entry.time);
                 std::tm tm {};
                 localtime_r(&time, &tm);
 
-                // 转换成时间戳的形式
+                // format the timestamp
                 char stamp[32];
                 std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &tm);
 
                 file << stamp << " [" << levelName(entry.level) << "] "
                      << entry.message << '\n';
 
-                // 清空缓冲区，强制提交给内核
+                // flush the buffer to the kernel
                 file.flush();
             }
         } 
@@ -122,7 +121,7 @@ namespace {
         std::condition_variable cv_;
         std::deque<Entry> queue_;
         bool stop_ = false;
-        std::thread worker_;
+        std::thread worker_; // background thread write log from queue_
     };
 }  // namespace
 
