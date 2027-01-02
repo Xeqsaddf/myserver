@@ -35,6 +35,9 @@ namespace {
     // 清理空闲连接的检查间隔
     constexpr auto kCleanupInterval = std::chrono::seconds(1);
 
+    // 线程池等待队列上限，队列满时 enqueue 抛异常，由事件循环关闭该连接
+    constexpr size_t kThreadPoolQueueSize = 1024;
+
     // 收到 SIGINT/SIGTERM 时只设置这个标志，由主循环退出并完成清理
     volatile std::sig_atomic_t g_stop_requested = 0;
 
@@ -124,7 +127,7 @@ void HttpServer::runEventLoop() {
     createListeningSocket();
     createEpollInstance();
 
-    auto pool = std::make_unique<ThreadPool>(16);
+    auto pool = std::make_unique<ThreadPool>(16, kThreadPoolQueueSize);
     std::vector<struct epoll_event> events(static_cast<size_t>(max_events_));
     auto last_cleanup = std::chrono::steady_clock::now();
 
@@ -139,7 +142,7 @@ void HttpServer::runEventLoop() {
         }
 
         for (int n = 0; n < nfds; ++n) {
-            // server_fd 接收新连接
+            // server_fd: accept connections
             if (events[n].data.fd == server_fd_) {
                 acceptPendingConnections();
                 continue;
@@ -269,7 +272,6 @@ void HttpServer::createEpollInstance() {
     }
 }
 
-// 服务器接收新连接
 void HttpServer::acceptPendingConnections() {
     while (!g_stop_requested) {
 
@@ -352,7 +354,6 @@ bool HttpServer::dropOnePendingConnection() {
     return true;
 }
 
-// 处理客户端连接
 void HttpServer::handleConnectionTask(std::shared_ptr<Connection> conn) {
     try {
         processHttpRequest(conn);
@@ -367,7 +368,6 @@ void HttpServer::handleConnectionTask(std::shared_ptr<Connection> conn) {
     }
 }
 
-// 处理 http 请求
 void HttpServer::processHttpRequest(std::shared_ptr<Connection> conn) {
     // 第一次可读时才从池中取请求对象，之后一直留在连接里
     if (!conn->request) {
@@ -391,17 +391,13 @@ void HttpServer::processHttpRequest(std::shared_ptr<Connection> conn) {
             }
             continue;
         }
-        if (bytes_read == 0) {
-            break;
-        }
-        if (errno == EINTR) {
-            continue;
-        }
-        if (errno == EAGAIN || errno == EWOULDBLOCK) {
-            break;
-        }
+        if (bytes_read == 0) break;
+        if (errno == EINTR) continue;
+        if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+
         LOG_ERROR("Error reading from socket %d", fd);
         closeConnection(conn);
+
         return;
     }
 
